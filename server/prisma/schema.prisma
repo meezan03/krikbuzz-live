@@ -1,0 +1,126 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FAN
+  ADMIN
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+}
+
+enum RunBucket {
+  ZERO_TO_FIVE
+  SIX_TO_TEN
+  ELEVEN_PLUS
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(FAN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  predictions Prediction[]
+  chatMessages ChatMessage[]
+}
+
+model Match {
+  id                 String      @id
+  homeTeam           String
+  awayTeam           String
+  status             MatchStatus @default(UPCOMING)
+  currentInnings     Int         @default(1)
+  currentOverNumber  Int         @default(1)
+  currentBallInOver  Int         @default(0)
+  lastSeq            Int         @default(0)
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+
+  balls        Ball[]
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+  commentaries Commentary[]
+}
+
+model Ball {
+  id           String   @id @default(cuid())
+  matchId      String
+  seq          Int
+  innings      Int
+  overNumber   Int
+  ballInOver   Int
+  batter       String?
+  bowler       String?
+  batRuns      Int      @default(0)
+  extraRuns    Int      @default(0)
+  totalRuns    Int      @default(0)
+  extraType    String?
+  isLegal      Boolean  @default(true)
+  isWicket     Boolean  @default(false)
+  wicketType   String?
+  createdAt    DateTime @default(now())
+
+  match        Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  commentary   Commentary?
+
+  @@unique([matchId, seq])
+  @@index([matchId, innings, overNumber])
+}
+
+model Prediction {
+  id          String    @id @default(cuid())
+  userId      String
+  matchId     String
+  innings     Int
+  overNumber  Int
+  bucket      RunBucket
+  points      Int       @default(0)
+  isSettled   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId, innings, overNumber])
+  @@index([matchId, innings, overNumber])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  matchId   String
+  text      String
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}
+
+model Commentary {
+  id        String   @id @default(cuid())
+  matchId   String
+  ballId    String   @unique
+  text      String
+  createdAt DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  ball  Ball  @relation(fields: [ballId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}
