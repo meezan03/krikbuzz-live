@@ -12,6 +12,7 @@ import {
 } from "./services/ball-simulator.service";
 import { prisma } from "./config/prisma";
 import matchRoutes from "./routes/match.routes";
+import { initializeWebSocket } from "./services/websocket.service";
 
 dotenv.config();
 
@@ -51,6 +52,9 @@ async function startServer() {
       console.log(`Krikbuzz Live API running on port ${PORT}`);
       startBallSimulator();
     });
+
+    // Initialize WebSocket on the same HTTP server.
+    initializeWebSocket(server);
 
     const shutdown = () => {
       console.log("Shutting down Krikbuzz Live...");

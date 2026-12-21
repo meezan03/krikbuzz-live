@@ -1,4 +1,5 @@
 import { prisma } from "../config/prisma";
+import { broadcastBall } from "./websocket.service";
 
 // Generate realistic batting runs.
 function generateBatRuns(): number {
@@ -104,6 +105,9 @@ async function simulatorTick() {
     const ball = await simulateNextBall();
 
     if (ball) {
+    // Broadcast only after the database transaction has committed.
+      broadcastBall(ball);
+
       console.log(
         `Ball #${ball.seq}: ${ball.totalRuns} run(s) | ` +
         `Over ${ball.overNumber}.${ball.ballInOver}` +
