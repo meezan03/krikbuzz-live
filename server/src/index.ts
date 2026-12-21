@@ -12,8 +12,10 @@ import {
 } from "./services/ball-simulator.service";
 import { prisma } from "./config/prisma";
 import matchRoutes from "./routes/match.routes";
-import { initializeWebSocket } from "./services/websocket.service";
-
+import {
+  initializeWebSocket,
+  closeWebSocketConnections,
+} from "./services/websocket.service";
 dotenv.config();
 
 const app = express();
@@ -60,6 +62,7 @@ async function startServer() {
       console.log("Shutting down Krikbuzz Live...");
 
       stopBallSimulator();
+      closeWebSocketConnections();
 
       server.close(() => {
         void prisma.$disconnect().finally(() => {

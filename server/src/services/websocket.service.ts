@@ -86,6 +86,13 @@ async function handleConnection(
       return;
     }
 
+    // Reject a sequence number ahead of the match.
+    if (since > match.lastSeq) {
+      socket.close(1008, "Invalid sequence number");
+      connections.delete(connection);
+      return;
+    }
+
     // Fetch all missed balls in sequence order.
     const missedBalls = await prisma.ball.findMany({
       where: {
@@ -162,10 +169,12 @@ export function initializeWebSocket(server: Server) {
 }
 
 // Broadcast a saved ball to every connected fan of its match.
-export function broadcastBall<T extends {
-  matchId: string;
-  seq: number;
-}>(ball: T) {
+export function broadcastBall<
+  T extends {
+    matchId: string;
+    seq: number;
+  },
+>(ball: T) {
   for (const connection of connections) {
     if (connection.matchId !== ball.matchId) {
       continue;
@@ -183,4 +192,20 @@ export function broadcastBall<T extends {
     sendBall(connection, ball);
     connection.lastSeq = ball.seq;
   }
+}
+
+// Close all connected fans during server shutdown.
+export function closeWebSocketConnections() {
+  console.log("Closing WebSocket connections...");
+
+  for (const connection of connections) {
+    connection.socket.terminate();
+  }
+
+  connections.clear();
+
+  webSocketServer?.close();
+  webSocketServer = null;
+
+  console.log("All WebSocket connections closed.");
 }
