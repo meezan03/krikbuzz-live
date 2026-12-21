@@ -2,29 +2,25 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import dotenv from "dotenv";
+
 import authRoutes from "./routes/auth.routes";
 import { authenticate, requireRole } from "./middleware/auth.middleware";
+import { ensureDemoMatch } from "./services/match.service";
+import {
+  startBallSimulator,
+  stopBallSimulator,
+} from "./services/ball-simulator.service";
+import { prisma } from "./config/prisma";
+import matchRoutes from "./routes/match.routes";
 
 dotenv.config();
 
 const app = express();
 
-// Admin-only test endpoint
-app.get(
-  "/api/admin/test",
-  authenticate,
-  requireRole("ADMIN"),
-  (_req, res) => {
-    res.json({
-      message: "Admin access granted"
-    });
-  }
-);
-
+// Security and request middleware
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
-
 
 // Health check
 app.get("/api/health", (_req, res) => {
@@ -36,22 +32,46 @@ app.get("/api/health", (_req, res) => {
 // Authentication routes
 app.use("/api/auth", authRoutes);
 
+app.use("/api/matches", matchRoutes);
+
+// Admin-only test endpoint
+app.get("/api/admin/test", authenticate, requireRole("ADMIN"), (_req, res) => {
+  res.json({
+    message: "Admin access granted",
+  });
+});
+
 const PORT = Number(process.env.PORT) || 5000;
 
-const server = app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Krikbuzz Live API running on port ${PORT}`);
-});
+async function startServer() {
+  try {
+    await ensureDemoMatch();
 
-process.on("SIGINT", () => {
-  server.close(() => {
-    console.log("Server stopped.");
-    process.exit(0);
-  });
-});
+    const server = app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Krikbuzz Live API running on port ${PORT}`);
+      startBallSimulator();
+    });
 
-process.on("SIGTERM", () => {
-  server.close(() => {
-    console.log("Server stopped.");
-    process.exit(0);
-  });
-});
+    const shutdown = () => {
+      console.log("Shutting down Krikbuzz Live...");
+
+      stopBallSimulator();
+
+      server.close(() => {
+        void prisma.$disconnect().finally(() => {
+          console.log("Server stopped.");
+          process.exit(0);
+        });
+      });
+    };
+
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+  } catch (error) {
+    console.error("Failed to initialize Krikbuzz Live:", error);
+    await prisma.$disconnect();
+    process.exit(1);
+  }
+}
+
+void startServer();
