@@ -1,11 +1,12 @@
 import { prisma } from "../config/prisma";
 import { broadcastBall } from "./websocket.service";
+import { settleOverPredictions } from "./prediction.service";
 
 // Generate realistic batting runs.
 function generateBatRuns(): number {
   const random = Math.random();
 
-  if (random < 0.30) return 0;
+  if (random < 0.3) return 0;
   if (random < 0.65) return 1;
   if (random < 0.78) return 2;
   if (random < 0.81) return 3;
@@ -105,14 +106,23 @@ async function simulatorTick() {
     const ball = await simulateNextBall();
 
     if (ball) {
-    // Broadcast only after the database transaction has committed.
+      // Broadcast only after the database transaction has committed.
       broadcastBall(ball);
 
       console.log(
         `Ball #${ball.seq}: ${ball.totalRuns} run(s) | ` +
         `Over ${ball.overNumber}.${ball.ballInOver}` +
-        (ball.isWicket ? " | WICKET!" : "")
+        (ball.isWicket ? " | WICKET!" : ""),
       );
+
+      // Settle predictions after six legal deliveries.
+      if (ball.isLegal && ball.ballInOver === 6) {
+        await settleOverPredictions(
+          ball.matchId,
+          ball.innings,
+          ball.overNumber,
+        );
+      }
     }
   } catch (error) {
     console.error("Ball simulation error:", error);

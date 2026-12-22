@@ -62,7 +62,6 @@ async function handleConnection(
     pendingBalls: new Map(),
   };
 
-  // Register before replay so incoming balls are queued.
   connections.add(connection);
 
   socket.on("close", () => {
@@ -86,14 +85,12 @@ async function handleConnection(
       return;
     }
 
-    // Reject a sequence number ahead of the match.
     if (since > match.lastSeq) {
       socket.close(1008, "Invalid sequence number");
       connections.delete(connection);
       return;
     }
 
-    // Fetch all missed balls in sequence order.
     const missedBalls = await prisma.ball.findMany({
       where: {
         matchId,
@@ -115,7 +112,6 @@ async function handleConnection(
       connection.lastSeq = ball.seq;
     }
 
-    // Send balls that arrived while replay was in progress.
     flushPendingBalls(connection);
 
     connection.isReplaying = false;
@@ -191,6 +187,30 @@ export function broadcastBall<
 
     sendBall(connection, ball);
     connection.lastSeq = ball.seq;
+  }
+}
+
+// Broadcast an approved chat message to connected fans of the match.
+export function broadcastChatMessage<
+  T extends {
+    matchId: string;
+  },
+>(chatMessage: T) {
+  const payload = JSON.stringify({
+    type: "chat",
+    ...chatMessage,
+  });
+
+  for (const connection of connections) {
+    if (connection.matchId !== chatMessage.matchId) {
+      continue;
+    }
+
+    if (connection.socket.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+
+    connection.socket.send(payload);
   }
 }
 

@@ -16,6 +16,9 @@ import {
   initializeWebSocket,
   closeWebSocketConnections,
 } from "./services/websocket.service";
+
+import predictionRoutes from "./routes/prediction.routes";
+import chatRoutes from "./routes/chat.routes";
 dotenv.config();
 
 const app = express();
@@ -36,6 +39,10 @@ app.get("/api/health", (_req, res) => {
 app.use("/api/auth", authRoutes);
 
 app.use("/api/matches", matchRoutes);
+
+app.use("/api/matches", predictionRoutes);
+
+app.use("/api/matches", chatRoutes);
 
 // Admin-only test endpoint
 app.get("/api/admin/test", authenticate, requireRole("ADMIN"), (_req, res) => {
