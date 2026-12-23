@@ -28,6 +28,37 @@ type Match = {
   };
 };
 
+type Scorecard = {
+  matchId: string;
+  format: "T20" | "ODI";
+  innings: number;
+  batting: {
+    batter: string;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    isOut: boolean;
+    strikeRate: number;
+  }[];
+  bowling: {
+    bowler: string;
+    overs: string;
+    legalBalls: number;
+    maidens: number;
+    runs: number;
+    wickets: number;
+    economy: number;
+  }[];
+  total: {
+    runs: number;
+    wickets: number;
+    legalBalls: number;
+    overs: string;
+    runRate: number;
+  };
+};
+
 type Ball = {
   id?: string;
   seq: number;
@@ -41,6 +72,17 @@ type Ball = {
   wicket?: boolean;
   isLegal?: boolean;
   [key: string]: unknown;
+};
+
+type CommentaryItem = {
+  id: string;
+  text: string;
+  ball: {
+    seq: number;
+    innings: number;
+    overNumber: number;
+    ballInOver: number;
+  };
 };
 
 type LeaderboardPlayer = {
@@ -119,11 +161,16 @@ function App() {
   const [activeTab, setActiveTab] = useState("Live");
 
   const [match, setMatch] = useState<Match | null>(null);
+  const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
 
   const [deliveries, setDeliveries] = useState<Ball[]>([]);
   const lastSeqRef = useRef(0);
+
+  // AI commentary state
+  const [commentaries, setCommentaries] = useState<CommentaryItem[]>([]);
+  const lastCommentarySeqRef = useRef(0);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardPlayer[]>([]);
   const [leaderboardError, setLeaderboardError] = useState("");
@@ -192,6 +239,21 @@ function App() {
     }
   }, []);
 
+  const fetchScorecard = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/matches/${MATCH_ID}/scorecard`);
+
+      if (!response.ok) {
+        throw new Error("Unable to fetch scorecard.");
+      }
+
+      const data: Scorecard = await response.json();
+      setScorecard(data);
+    } catch (error) {
+      console.error("Scorecard update error:", error);
+    }
+  }, []);
+
   const fetchDeliveries = useCallback(async () => {
     try {
       const response = await fetch(
@@ -226,6 +288,42 @@ function App() {
     }
   }, []);
 
+  // Fetch AI-generated commentary for new deliveries
+  const fetchCommentary = useCallback(async () => {
+    try {
+      const response = await fetch(
+        `${API_URL}/matches/${MATCH_ID}/commentary?since=${lastCommentarySeqRef.current}`,
+      );
+
+      if (!response.ok) {
+        throw new Error("Unable to fetch AI commentary.");
+      }
+
+      const data = await response.json();
+      const newCommentaries: CommentaryItem[] = data.commentaries || [];
+
+      if (newCommentaries.length > 0) {
+        setCommentaries((previous) => {
+          const combined = [...previous, ...newCommentaries];
+
+          // Prevent duplicate commentary for the same ball
+          const unique = Array.from(
+            new Map(combined.map((item) => [item.ball.seq, item])).values(),
+          );
+
+          return unique.sort((a, b) => a.ball.seq - b.ball.seq).slice(-50);
+        });
+
+        lastCommentarySeqRef.current = Math.max(
+          lastCommentarySeqRef.current,
+          ...newCommentaries.map((item) => item.ball.seq),
+        );
+      }
+    } catch (error) {
+      console.error("AI commentary update error:", error);
+    }
+  }, []);
+
   const fetchLeaderboard = useCallback(async () => {
     try {
       const response = await fetch(
@@ -248,17 +346,23 @@ function App() {
   useEffect(() => {
     fetchMatch();
     fetchLeaderboard();
+    fetchCommentary();
+    fetchScorecard();
 
     const matchInterval = setInterval(fetchMatch, 3000);
     const deliveryInterval = setInterval(fetchDeliveries, 3000);
+    const commentaryInterval = setInterval(fetchCommentary, 3000);
     const leaderboardInterval = setInterval(fetchLeaderboard, 10000);
+    const scorecardInterval = setInterval(fetchScorecard, 3000);
 
     return () => {
       clearInterval(matchInterval);
       clearInterval(deliveryInterval);
+      clearInterval(commentaryInterval);
       clearInterval(leaderboardInterval);
+      clearInterval(scorecardInterval);
     };
-  }, [fetchMatch, fetchDeliveries, fetchLeaderboard]);
+  }, [fetchMatch, fetchDeliveries, fetchLeaderboard, fetchCommentary, fetchScorecard]);
 
   useEffect(() => {
     if (!match) return;
@@ -665,7 +769,7 @@ function App() {
             <p className="page-subtitle">Every ball. Every moment. Live.</p>
           </div>
           <div className="match-status">
-            <i /> MATCH IN PROGRESS
+            <i /> {match?.status === "COMPLETED" ? "MATCH COMPLETED" : "MATCH IN PROGRESS"}
           </div>
         </section>
 
@@ -755,7 +859,7 @@ function App() {
               <div className="panel-heading">
                 <div>
                   <p className="eyebrow">THE ACTION</p>
-                  <h2>Live match updates</h2>
+                  <h2>Match scorecard</h2>
                 </div>
                 <span className="live-text">
                   <i /> LIVE
@@ -775,19 +879,91 @@ function App() {
                 </span>
               </div>
 
-              <p className="panel-description">
-                Batter and bowler statistics will appear here when the scorecard
-                API is available.
-              </p>
-
               <div className="innings-strip bowling-strip">
-                <span>MATCH STATUS</span>
-                <span>{match?.status || "Loading"}</span>
+                <span>
+                  {scorecard
+                    ? `${formatInnings(scorecard.innings).toUpperCase()} SCORECARD`
+                    : "SCORECARD"}
+                </span>
+                <span>
+                  {scorecard
+                    ? `${scorecard.total.runs}/${scorecard.total.wickets}`
+                    : "Loading..."}
+                </span>
               </div>
+
+              <h3 className="scorecard-section-title">Batting</h3>
+
+              {scorecard && scorecard.batting.length > 0 ? (
+                <>
+                  <div className="batter-row table-heading">
+                    <strong>Batter</strong>
+                    <span>R</span>
+                    <span>B</span>
+                    <span>4s</span>
+                    <span>6s</span>
+                    <span>SR</span>
+                  </div>
+
+                  {scorecard.batting.map((batter, index) => (
+                    <div className="batter-row" key={`${batter.batter}-${index}`}>
+                      <strong>
+                        {batter.batter} {!batter.isOut && <span className="not-out-star">*</span>}
+                      </strong>
+                      <span>{batter.runs}</span>
+                      <span>{batter.balls}</span>
+                      <span>{batter.fours}</span>
+                      <span>{batter.sixes}</span>
+                      <span>{batter.strikeRate.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <p className="panel-description">Waiting for batting data...</p>
+              )}
+
+              <h3 className="scorecard-section-title">Bowling</h3>
+
+              {scorecard && scorecard.bowling.length > 0 ? (
+                <>
+                  <div className="batter-row table-heading">
+                    <strong>Bowler</strong>
+                    <span>O</span>
+                    <span>M</span>
+                    <span>R</span>
+                    <span>W</span>
+                    <span>Econ</span>
+                  </div>
+
+                  {scorecard.bowling.map((bowler, index) => (
+                    <div className="batter-row" key={`${bowler.bowler}-${index}`}>
+                      <strong>{bowler.bowler}</strong>
+                      <span>{bowler.overs}</span>
+                      <span>{bowler.maidens}</span>
+                      <span>{bowler.runs}</span>
+                      <span>{bowler.wickets}</span>
+                      <span>{bowler.economy.toFixed(2)}</span>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <p className="panel-description">Waiting for bowling data...</p>
+              )}
+              <div className="innings-strip bowling-strip">
+                <span>INNINGS RUN RATE</span>
+                <strong>{scorecard?.total.runRate.toFixed(2) ?? "—"}</strong>
+              </div>
+
               <div className="batter-row">
                 <strong>Legal deliveries</strong>
-                <span>{match?.score.legalBalls ?? "—"}</span>
+                <span>{scorecard?.total.legalBalls ?? "—"}</span>
               </div>
+
+              <div className="batter-row">
+                <strong>Match status</strong>
+                <span>{match?.status || "Loading"}</span>
+              </div>
+
               <div className="batter-row">
                 <strong>Last ball sequence</strong>
                 <span>{match?.lastSeq ?? "—"}</span>
@@ -815,6 +991,10 @@ function App() {
                     {deliveries.map((ball) => {
                       const description = getBallDescription(ball);
 
+                      const aiCommentary = commentaries.find(
+                        (item) => item.ball.seq === ball.seq,
+                      );
+
                       return (
                         <article className="delivery-item" key={ball.seq}>
                           <span className="delivery-over">
@@ -824,6 +1004,12 @@ function App() {
                             {description.text}
                           </span>
                           <p>{description.detail}</p>
+
+                          {aiCommentary && (
+                            <p className="ai-commentary">
+                              ✨ AI: {aiCommentary.text}
+                            </p>
+                          )}
                         </article>
                       );
                     })}

@@ -59,17 +59,21 @@ async function startServer() {
 
     const server = app.listen(PORT, "0.0.0.0", () => {
       console.log(`Krikbuzz Live API running on port ${PORT}`);
-      startBallSimulator();
     });
 
-    // Initialize WebSocket on the same HTTP server.
-    initializeWebSocket(server);
+    // Connect Redis and initialize WebSocket before starting simulation.
+    await initializeWebSocket(server);
+    if (process.env.RUN_SIMULATOR !== "false") {
+      startBallSimulator();
+    } else {
+      console.log("Ball simulator disabled on this backend instance.");
+    }
 
-    const shutdown = () => {
+    const shutdown = async () => {
       console.log("Shutting down Krikbuzz Live...");
 
       stopBallSimulator();
-      closeWebSocketConnections();
+      await closeWebSocketConnections();
 
       server.close(() => {
         void prisma.$disconnect().finally(() => {

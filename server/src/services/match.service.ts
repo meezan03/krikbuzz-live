@@ -12,6 +12,7 @@ export async function ensureDemoMatch() {
       homeTeam: "India",
       awayTeam: "Australia",
       status: "LIVE",
+      format: "T20",
       currentInnings: 1,
       currentOverNumber: 1,
       currentBallInOver: 0,
@@ -19,7 +20,10 @@ export async function ensureDemoMatch() {
     },
   });
 
-  console.log(`Demo match ready: ${match.homeTeam} vs ${match.awayTeam}`);
+  console.log(
+    `Demo match ready: ${match.homeTeam} vs ${match.awayTeam} | ` +
+      `${match.format} | Innings ${match.currentInnings}`,
+  );
 
   return match;
 }

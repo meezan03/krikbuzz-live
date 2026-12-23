@@ -1,46 +1,32 @@
 import { prisma } from "../config/prisma";
 
-// Available prediction buckets.
 export type PredictionBucket = "ZERO_TO_FIVE" | "SIX_TO_TEN" | "ELEVEN_PLUS";
 
-// Convert total over runs into a prediction bucket.
 function getRunBucket(totalRuns: number): PredictionBucket {
-  if (totalRuns <= 5) {
-    return "ZERO_TO_FIVE";
-  }
-
-  if (totalRuns <= 10) {
-    return "SIX_TO_TEN";
-  }
-
+  if (totalRuns <= 5) return "ZERO_TO_FIVE";
+  if (totalRuns <= 10) return "SIX_TO_TEN";
   return "ELEVEN_PLUS";
 }
 
-// Settle predictions after an over is completed.
+// Settle predictions for a completed over.
 export async function settleOverPredictions(
   matchId: string,
   innings: number,
   overNumber: number,
 ) {
   return prisma.$transaction(async (tx) => {
-    // Calculate total runs scored in this over.
     const result = await tx.ball.aggregate({
       where: {
         matchId,
         innings,
         overNumber,
       },
-      _sum: {
-        totalRuns: true,
-      },
+      _sum: { totalRuns: true },
     });
 
     const totalRuns = result._sum.totalRuns ?? 0;
-
-    // Find the correct prediction bucket.
     const actualBucket = getRunBucket(totalRuns);
 
-    // Get all unsettled predictions for this over.
     const predictions = await tx.prediction.findMany({
       where: {
         matchId,
@@ -50,12 +36,9 @@ export async function settleOverPredictions(
       },
     });
 
-    // Award 10 points for a correct prediction, otherwise 0.
     for (const prediction of predictions) {
       await tx.prediction.update({
-        where: {
-          id: prediction.id,
-        },
+        where: { id: prediction.id },
         data: {
           points: prediction.bucket === actualBucket ? 10 : 0,
           isSettled: true,
@@ -75,4 +58,30 @@ export async function settleOverPredictions(
       settledCount: predictions.length,
     };
   });
+}
+
+// Settle predictions for overs that were never played.
+// These predictions receive zero points.
+export async function settleRemainingInningsPredictions(
+  matchId: string,
+  innings: number,
+) {
+  const result = await prisma.prediction.updateMany({
+    where: {
+      matchId,
+      innings,
+      isSettled: false,
+    },
+    data: {
+      points: 0,
+      isSettled: true,
+    },
+  });
+
+  console.log(
+    `Remaining innings predictions settled: ${matchId} | ` +
+      `Innings ${innings} | Count ${result.count}`,
+  );
+
+  return result.count;
 }

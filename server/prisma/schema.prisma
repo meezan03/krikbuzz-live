@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -17,6 +16,11 @@ enum MatchStatus {
   UPCOMING
   LIVE
   COMPLETED
+}
+
+enum MatchFormat {
+  T20
+  ODI
 }
 
 enum RunBucket {
@@ -43,6 +47,7 @@ model Match {
   homeTeam           String
   awayTeam           String
   status             MatchStatus @default(UPCOMING)
+  format             MatchFormat  @default(T20)
   currentInnings     Int         @default(1)
   currentOverNumber  Int         @default(1)
   currentBallInOver  Int         @default(0)

@@ -771,3 +771,120 @@
   font-size: 13px;
   line-height: 1.7;
 }
+
+.ai-commentary {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-left: 3px solid #8b7aff;
+  border-radius: 5px;
+  background: rgba(139, 122, 255, 0.08);
+  color: #c9c1ff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Krikbuzz scorecard and match status polish */
+.scorecard-section-title {
+  margin: 22px 0 9px;
+  color: #e8eef7;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.batter-row {
+  grid-template-columns: minmax(105px, 1.8fr) repeat(5, minmax(30px, 0.65fr));
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+  font-variant-numeric: tabular-nums;
+}
+
+.batter-row > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+.batter-row > span {
+  color: #dce6f1;
+  text-align: right;
+  font-size: 10px;
+}
+
+.batter-row.table-heading {
+  min-height: 36px;
+  margin-top: 4px;
+  border-radius: 6px;
+  background: #192b3b;
+  border-bottom: 0;
+}
+
+.batter-row.table-heading strong,
+.batter-row.table-heading span {
+  color: #9aabba;
+  font-size: 9px;
+  font-weight: 800;
+  text-align: right;
+}
+
+.batter-row.table-heading strong {
+  text-align: left;
+}
+
+.not-out-star {
+  color: #c4f36b !important;
+  font-weight: 900;
+}
+
+.completed-pill {
+  background: #1c2b3a;
+  color: #a9c4e2;
+}
+
+.completed-pill i {
+  background: #8ca7c5;
+  box-shadow: none;
+}
+
+.completed-text {
+  color: #a9c4e2;
+}
+
+.completed-text i {
+  background: #8ca7c5;
+  box-shadow: none;
+}
+
+.delivery-item {
+  padding: 12px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: 8px;
+}
+
+.delivery-item .ai-commentary {
+  grid-column: 1 / -1;
+  margin: 4px 0 0;
+  line-height: 1.6;
+}
+
+.delivery-item > p:not(.ai-commentary) {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .batter-row {
+    grid-template-columns: minmax(78px, 1.5fr) repeat(5, minmax(25px, 0.6fr));
+    gap: 4px;
+    padding: 0 5px;
+  }
+
+  .batter-row > strong,
+  .batter-row > span {
+    font-size: 9px;
+  }
+
+  .batter-row.table-heading strong,
+  .batter-row.table-heading span {
+    font-size: 8px;
+  }
+}
