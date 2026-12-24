@@ -5,6 +5,7 @@ import {
   settleRemainingInningsPredictions,
 } from "./prediction.service";
 import { generateBallCommentary } from "./chat.service";
+import { sendWicketNotification } from "./push-notification.service";
 
 // T20 has 20 overs; ODI has 50 overs.
 function getMaxOvers(format: "T20" | "ODI"): number {
@@ -200,6 +201,11 @@ async function simulatorTick(): Promise<void> {
 
       // Broadcast only after the database transaction commits.
       broadcastBall(ball);
+      if (ball.isWicket) {
+        void sendWicketNotification(ball).catch((error) => {
+          console.error(`Wicket push notification failed for ball #${ball.seq}:`, error);
+        });
+      }
 
       // Generate AI commentary in the background.
       void generateBallCommentary(ball).catch((error) => {

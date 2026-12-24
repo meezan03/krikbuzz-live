@@ -4,6 +4,7 @@ import helmet from "helmet";
 import dotenv from "dotenv";
 
 import authRoutes from "./routes/auth.routes";
+import notificationRoutes from "./routes/notification.routes";
 import { authenticate, requireRole } from "./middleware/auth.middleware";
 import { ensureDemoMatch } from "./services/match.service";
 import {
@@ -37,6 +38,7 @@ app.get("/api/health", (_req, res) => {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use("/api/matches", matchRoutes);
 

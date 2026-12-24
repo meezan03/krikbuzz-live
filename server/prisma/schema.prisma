@@ -40,6 +40,7 @@ model User {
 
   predictions Prediction[]
   chatMessages ChatMessage[]
+  pushSubscriptions PushSubscription[]
 }
 
 model Match {
@@ -128,4 +129,18 @@ model Commentary {
   ball  Ball  @relation(fields: [ballId], references: [id], onDelete: Cascade)
 
   @@index([matchId, createdAt])
+}
+
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

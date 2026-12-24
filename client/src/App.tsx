@@ -157,11 +157,27 @@ function getBallDescription(ball: Ball) {
   };
 }
 
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const rawData = window.atob(base64);
+  const output = new Uint8Array(rawData.length);
+
+  for (let i = 0; i < rawData.length; i++) {
+    output[i] = rawData.charCodeAt(i);
+  }
+
+  return output;
+}
 function App() {
   const [activeTab, setActiveTab] = useState("Live");
 
   const [match, setMatch] = useState<Match | null>(null);
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
 
@@ -199,7 +215,21 @@ function App() {
   const [authMessage, setAuthMessage] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState("");
+  const [notificationStatus, setNotificationStatus] = useState("");
+  const [notificationLoading, setNotificationLoading] = useState(false);
 
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
   const authHeaders = useCallback(
     () => ({
       "Content-Type": "application/json",
@@ -249,8 +279,30 @@ function App() {
 
       const data: Scorecard = await response.json();
       setScorecard(data);
+
+      try {
+        localStorage.setItem(
+          "krikbuzz_offline_scorecard",
+          JSON.stringify(data),
+        );
+      } catch (storageError) {
+        console.warn("Unable to save offline scorecard:", storageError);
+      }
     } catch (error) {
       console.error("Scorecard update error:", error);
+
+      try {
+        const cachedScorecard = localStorage.getItem(
+          "krikbuzz_offline_scorecard",
+        );
+
+        if (cachedScorecard) {
+          setScorecard(JSON.parse(cachedScorecard) as Scorecard);
+          console.log("Loaded saved offline scorecard.");
+        }
+      } catch (storageError) {
+        console.error("Unable to load offline scorecard:", storageError);
+      }
     }
   }, []);
 
@@ -430,6 +482,69 @@ function App() {
     }
   };
 
+  const handleEnableNotifications = async () => {
+    if (!token || notificationLoading) return;
+
+    setNotificationLoading(true);
+    setNotificationStatus("");
+
+    try {
+      if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+        throw new Error("Push notifications are not supported by this browser.");
+      }
+
+      if (!("Notification" in window)) {
+        throw new Error("Browser notifications are not supported.");
+      }
+
+      const permission = await Notification.requestPermission();
+
+      if (permission !== "granted") {
+        throw new Error("Please allow notifications in your browser settings.");
+      }
+
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+
+      const keyResponse = await fetch(
+        `${API_URL}/notifications/vapid-public-key`,
+      );
+      const keyData = await keyResponse.json();
+
+      if (!keyResponse.ok || !keyData.publicKey) {
+        throw new Error(keyData.message || "Unable to load notification key.");
+      }
+
+      let subscription = await registration.pushManager.getSubscription();
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+        });
+      }
+
+      const response = await fetch(`${API_URL}/notifications/subscribe`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify(subscription),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to enable notifications.");
+      }
+
+      setNotificationStatus("Wicket notifications enabled!");
+    } catch (error) {
+      setNotificationStatus(
+        error instanceof Error ? error.message : "Unable to enable notifications.",
+      );
+    } finally {
+      setNotificationLoading(false);
+    }
+  };
   const handleLogout = () => {
     localStorage.removeItem("krikbuzz_token");
     setToken("");
@@ -646,6 +761,13 @@ function App() {
           {token ? (
             <>
               <span className="player-name">{currentUser || "Logged in"}</span>
+              <button
+                className="login-button"
+                onClick={handleEnableNotifications}
+                disabled={notificationLoading}
+              >
+                {notificationLoading ? "Please wait..." : "Enable Wicket Alerts"}
+              </button>
               <button className="login-button" onClick={handleLogout}>
                 Log out
               </button>
@@ -675,7 +797,30 @@ function App() {
         </div>
       </header>
 
+      {notificationStatus && (
+        <p
+          className="page-subtitle"
+          role="status"
+          style={{ textAlign: "center", margin: "10px 0" }}
+        >
+          {notificationStatus}
+        </p>
+      )}
+
       <main className="dashboard">
+        {!isOnline && (
+          <p
+            role="status"
+            className="page-subtitle"
+            style={{
+              textAlign: "center",
+              color: "#f59e0b",
+              fontWeight: 600,
+            }}
+          >
+            Offline mode — showing the last saved scorecard when available.
+          </p>
+        )}
         {loading && (
           <p className="page-subtitle" role="status">
             Loading live match data...
