@@ -111,7 +111,7 @@ function getBallRuns(ball: Ball) {
 }
 
 function getBallOver(ball: Ball) {
-  return `${ball.overNumber ?? 0}.${ball.ballInOver ?? 0}`;
+  return `${Math.max(0, (ball.overNumber ?? 1) - 1)}.${ball.ballInOver ?? 0}`;
 }
 
 function getBallDescription(ball: Ball) {
@@ -1369,3 +1369,4 @@ function App() {
 }
 
 export default App;
+
