@@ -80,6 +80,12 @@ export async function simulateNextBall(): Promise<SimulationResult | null> {
     const nextSeq = match.lastSeq + 1;
     const ballInOver = match.currentBallInOver + 1;
 
+    const bowlersPerInnings = match.format === "ODI" ? 10 : 5;
+    const oversPerBowler = maxOvers / bowlersPerInnings;
+    const bowlerNumber = Math.min(
+      bowlersPerInnings,
+      Math.floor((match.currentOverNumber - 1) / oversPerBowler) + 1,
+    );
     const ball = await tx.ball.create({
       data: {
         matchId: match.id,
@@ -88,7 +94,7 @@ export async function simulateNextBall(): Promise<SimulationResult | null> {
         overNumber: match.currentOverNumber,
         ballInOver,
         batter: `Demo Batter ${wicketsBefore + 1}`,
-        bowler: "Demo Bowler",
+        bowler: `Demo Bowler ${bowlerNumber}`,
         batRuns,
         extraRuns,
         totalRuns,

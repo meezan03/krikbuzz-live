@@ -176,7 +176,7 @@ function App() {
   const [activeTab, setActiveTab] = useState("Live");
 
   const [match, setMatch] = useState<Match | null>(null);
-  const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+  const [scorecards, setScorecards] = useState<Scorecard[]>([]);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState("");
@@ -271,37 +271,45 @@ function App() {
 
   const fetchScorecard = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/matches/${MATCH_ID}/scorecard`);
+      const responses = await Promise.all([
+        fetch(`${API_URL}/matches/${MATCH_ID}/scorecard?innings=1`),
+        fetch(`${API_URL}/matches/${MATCH_ID}/scorecard?innings=2`),
+      ]);
 
-      if (!response.ok) {
-        throw new Error("Unable to fetch scorecard.");
+      if (responses.some((response) => !response.ok)) {
+        throw new Error("Unable to fetch both innings scorecards.");
       }
 
-      const data: Scorecard = await response.json();
-      setScorecard(data);
+      const data = await Promise.all(
+        responses.map((response) => response.json() as Promise<Scorecard>),
+      );
+
+      setScorecards(data);
 
       try {
         localStorage.setItem(
-          "krikbuzz_offline_scorecard",
+          "krikbuzz_offline_scorecards",
           JSON.stringify(data),
         );
       } catch (storageError) {
-        console.warn("Unable to save offline scorecard:", storageError);
+        console.warn("Unable to save offline scorecards:", storageError);
       }
     } catch (error) {
       console.error("Scorecard update error:", error);
 
       try {
-        const cachedScorecard = localStorage.getItem(
-          "krikbuzz_offline_scorecard",
-        );
-
-        if (cachedScorecard) {
-          setScorecard(JSON.parse(cachedScorecard) as Scorecard);
-          console.log("Loaded saved offline scorecard.");
+        const cached = localStorage.getItem("krikbuzz_offline_scorecards");
+        if (cached) {
+          setScorecards(JSON.parse(cached) as Scorecard[]);
+        } else {
+          const oldCache = localStorage.getItem("krikbuzz_offline_scorecard");
+          if (oldCache) {
+            const oldCard = JSON.parse(oldCache) as Scorecard;
+            setScorecards([oldCard]);
+          }
         }
       } catch (storageError) {
-        console.error("Unable to load offline scorecard:", storageError);
+        console.error("Unable to load offline scorecards:", storageError);
       }
     }
   }, []);
@@ -1011,97 +1019,84 @@ function App() {
                 </span>
               </div>
 
-              <div className="innings-strip">
-                <span>
-                  INDIA —{" "}
-                  {match
-                    ? formatInnings(match.currentInnings).toUpperCase()
-                    : "INNINGS"}
-                </span>
-                <span>
-                  {match ? `${match.score.runs}/${match.score.wickets}` : "—"}
-                  <small>{match ? ` (${match.score.overs})` : ""}</small>
-                </span>
-              </div>
-
-              <div className="innings-strip bowling-strip">
-                <span>
-                  {scorecard
-                    ? `${formatInnings(scorecard.innings).toUpperCase()} SCORECARD`
-                    : "SCORECARD"}
-                </span>
-                <span>
-                  {scorecard
-                    ? `${scorecard.total.runs}/${scorecard.total.wickets}`
-                    : "Loading..."}
-                </span>
-              </div>
-
-              <h3 className="scorecard-section-title">Batting</h3>
-
-              {scorecard && scorecard.batting.length > 0 ? (
-                <>
-                  <div className="batter-row table-heading">
-                    <strong>Batter</strong>
-                    <span>R</span>
-                    <span>B</span>
-                    <span>4s</span>
-                    <span>6s</span>
-                    <span>SR</span>
+              {scorecards.map((card) => (
+                <div key={card.innings}>
+                  <div className="innings-strip">
+                    <span>{formatInnings(card.innings).toUpperCase()} SCORECARD</span>
+                    <strong>
+                      {card.total.runs}/{card.total.wickets}
+                      <small> ({card.total.overs} overs)</small>
+                    </strong>
                   </div>
 
-                  {scorecard.batting.map((batter, index) => (
-                    <div className="batter-row" key={`${batter.batter}-${index}`}>
-                      <strong>
-                        {batter.batter} {!batter.isOut && <span className="not-out-star">*</span>}
-                      </strong>
-                      <span>{batter.runs}</span>
-                      <span>{batter.balls}</span>
-                      <span>{batter.fours}</span>
-                      <span>{batter.sixes}</span>
-                      <span>{batter.strikeRate.toFixed(2)}</span>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <p className="panel-description">Waiting for batting data...</p>
-              )}
+                  <h3 className="scorecard-section-title">Batting</h3>
+                  {card.batting.length > 0 ? (
+                    <>
+                      <div className="batter-row table-heading">
+                        <strong>Batter</strong>
+                        <span>R</span>
+                        <span>B</span>
+                        <span>4s</span>
+                        <span>6s</span>
+                        <span>SR</span>
+                      </div>
+                      {card.batting.map((batter, index) => (
+                        <div className="batter-row" key={`${batter.batter}-${index}`}>
+                          <strong>
+                            {batter.batter}
+                            {!batter.isOut && <span className="not-out-star">*</span>}
+                          </strong>
+                          <span>{batter.runs}</span>
+                          <span>{batter.balls}</span>
+                          <span>{batter.fours}</span>
+                          <span>{batter.sixes}</span>
+                          <span>{batter.strikeRate.toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <p className="panel-description">Waiting for batting data...</p>
+                  )}
 
-              <h3 className="scorecard-section-title">Bowling</h3>
+                  <h3 className="scorecard-section-title">Bowling</h3>
+                  {card.bowling.length > 0 ? (
+                    <>
+                      <div className="batter-row table-heading">
+                        <strong>Bowler</strong>
+                        <span>O</span>
+                        <span>M</span>
+                        <span>R</span>
+                        <span>W</span>
+                        <span>Econ</span>
+                      </div>
+                      {card.bowling.map((bowler, index) => (
+                        <div className="batter-row" key={`${bowler.bowler}-${index}`}>
+                          <strong>{bowler.bowler}</strong>
+                          <span>{bowler.overs}</span>
+                          <span>{bowler.maidens}</span>
+                          <span>{bowler.runs}</span>
+                          <span>{bowler.wickets}</span>
+                          <span>{bowler.economy.toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <p className="panel-description">Waiting for bowling data...</p>
+                  )}
 
-              {scorecard && scorecard.bowling.length > 0 ? (
-                <>
-                  <div className="batter-row table-heading">
-                    <strong>Bowler</strong>
-                    <span>O</span>
-                    <span>M</span>
-                    <span>R</span>
-                    <span>W</span>
-                    <span>Econ</span>
+                  <div className="innings-strip bowling-strip">
+                    <span>INNINGS RUN RATE</span>
+                    <strong>{card.total.runRate.toFixed(2)}</strong>
                   </div>
-
-                  {scorecard.bowling.map((bowler, index) => (
-                    <div className="batter-row" key={`${bowler.bowler}-${index}`}>
-                      <strong>{bowler.bowler}</strong>
-                      <span>{bowler.overs}</span>
-                      <span>{bowler.maidens}</span>
-                      <span>{bowler.runs}</span>
-                      <span>{bowler.wickets}</span>
-                      <span>{bowler.economy.toFixed(2)}</span>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <p className="panel-description">Waiting for bowling data...</p>
-              )}
-              <div className="innings-strip bowling-strip">
-                <span>INNINGS RUN RATE</span>
-                <strong>{scorecard?.total.runRate.toFixed(2) ?? "—"}</strong>
-              </div>
-
+                  <div className="batter-row">
+                    <strong>Legal deliveries</strong>
+                    <span>{card.total.legalBalls}</span>
+                  </div>
+                </div>
+              ))}
               <div className="batter-row">
                 <strong>Legal deliveries</strong>
-                <span>{scorecard?.total.legalBalls ?? "—"}</span>
+                <span>{scorecards.reduce((total, card) => total + card.total.legalBalls, 0)}</span>
               </div>
 
               <div className="batter-row">
@@ -1129,7 +1124,7 @@ function App() {
               {deliveries.length > 0 ? (
                 <>
                   <div className="over-label">
-                    OVER {deliveries[0].overNumber ?? "—"}
+                    OVER {Math.max(0, (deliveries[0].overNumber ?? 1) - 1)}
                   </div>
 
                   <div className="delivery-list">
@@ -1369,4 +1364,3 @@ function App() {
 }
 
 export default App;
-
