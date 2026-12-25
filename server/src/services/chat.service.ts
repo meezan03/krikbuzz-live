@@ -310,7 +310,7 @@ export async function generateInningsSummary(
   const notableDeliveries = balls
     .filter((ball) => ball.isWicket || ball.batRuns === 4 || ball.batRuns === 6)
     .map((ball) => ({
-      over: `${ball.overNumber}.${ball.ballInOver}`,
+      over: `${ball.overNumber - 1}.${ball.ballInOver}`,
       batter: ball.batter,
       bowler: ball.bowler,
       batRuns: ball.batRuns,
