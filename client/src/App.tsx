@@ -940,39 +940,71 @@ function App() {
             </span>
           </div>
 
-          <div className="teams-score">
+          <div className={`teams-score ${
+            match?.status === "COMPLETED" &&
+            scorecards.some((card) => card.innings === 1) &&
+            scorecards.some((card) => card.innings === 2)
+              ? "teams-score-completed"
+              : ""
+          }`}>
             <div className="team-block">
               <div className="team-flag india-flag">🇮🇳</div>
               <div>
                 <h2>{match?.homeTeam || "India"}</h2>
                 <p className="team-code">IND</p>
+                {match?.status === "COMPLETED" && scorecards.some((card) => card.innings === 1) && scorecards.some((card) => card.innings === 2) && (
+                    <div className="completed-team-score">
+                      <strong>
+                        {scorecards.find((card) => card.innings === 1)!.total.runs}/
+                        {scorecards.find((card) => card.innings === 1)!.total.wickets}
+                      </strong>
+                      <span>
+                        {scorecards.find((card) => card.innings === 1)!.total.overs} OVERS
+                      </span>
+                    </div>
+                  )}
               </div>
             </div>
 
-            <div className="score-block">
-              <div className="main-score">
-                {match ? (
-                  <>
-                    {match.score.runs}
-                    <span>/{match.score.wickets}</span>
-                  </>
-                ) : (
-                  "—"
-                )}
+            {!(match?.status === "COMPLETED" &&
+              scorecards.some((card) => card.innings === 1) &&
+              scorecards.some((card) => card.innings === 2)) && (
+              <div className="score-block">
+                <div className="main-score">
+                  {match ? (
+                    <>
+                      {match.score.runs}
+                      <span>/{match.score.wickets}</span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </div>
+                <div className="score-meta">
+                  {match ? `${match.score.overs} OVERS` : "Loading..."}
+                </div>
+                <div className="score-runrate">
+                  Run rate{" "}
+                  <strong>{match ? match.score.runRate.toFixed(2) : "—"}</strong>
+                </div>
               </div>
-              <div className="score-meta">
-                {match ? `${match.score.overs} OVERS` : "Loading..."}
-              </div>
-              <div className="score-runrate">
-                Run rate{" "}
-                <strong>{match ? match.score.runRate.toFixed(2) : "—"}</strong>
-              </div>
-            </div>
+            )}
 
             <div className="team-block team-away">
               <div>
                 <h2>{match?.awayTeam || "Australia"}</h2>
                 <p className="team-code">AUS</p>
+                {match?.status === "COMPLETED" && scorecards.some((card) => card.innings === 1) && scorecards.some((card) => card.innings === 2) && (
+                    <div className="completed-team-score">
+                      <strong>
+                        {scorecards.find((card) => card.innings === 2)!.total.runs}/
+                        {scorecards.find((card) => card.innings === 2)!.total.wickets}
+                      </strong>
+                      <span>
+                        {scorecards.find((card) => card.innings === 2)!.total.overs} OVERS
+                      </span>
+                    </div>
+                  )}
               </div>
               <div className="team-flag">🇦🇺</div>
             </div>

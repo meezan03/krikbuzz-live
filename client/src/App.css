@@ -888,3 +888,47 @@
     font-size: 8px;
   }
 }
+
+/* Separate innings scores in the completed-match header */
+.teams-score-completed {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 24px;
+}
+
+.completed-team-score {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.completed-team-score strong {
+  color: #f5f8fc;
+  font-size: 28px;
+  font-weight: 850;
+  letter-spacing: -1px;
+}
+
+.completed-team-score span {
+  color: #9bacbf;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.team-away .completed-team-score {
+  align-items: flex-end;
+}
+
+@media (max-width: 600px) {
+  .teams-score-completed {
+    column-gap: 12px;
+  }
+
+  .completed-team-score strong {
+    font-size: 21px;
+  }
+
+  .completed-team-score span {
+    font-size: 8px;
+  }
+}
