@@ -83,6 +83,7 @@ type Ball = {
 type CommentaryItem = {
   id: string;
   text: string;
+  source: "GEMINI" | "LOCAL";
   ball: {
     seq: number;
     innings: number;
@@ -1189,7 +1190,7 @@ function App() {
 
                           {aiCommentary && (
                             <p className="ai-commentary">
-                              ✨ AI: {aiCommentary.text}
+                              {aiCommentary.source === "GEMINI" ? "✨ GEMINI AI" : "⚡ LOCAL COMMENTARY"}: {aiCommentary.text}
                             </p>
                           )}
                         </article>

@@ -189,14 +189,16 @@ function createFallbackCommentary(ball: BallCommentaryInput): string {
 async function saveBallCommentary(
   ball: BallCommentaryInput,
   commentary: string,
+  source: "GEMINI" | "LOCAL",
 ): Promise<void> {
   await prisma.commentary.upsert({
     where: { ballId: ball.id },
-    update: { text: commentary },
+    update: { text: commentary, source },
     create: {
       matchId: ball.matchId,
       ballId: ball.id,
       text: commentary,
+      source,
     },
   });
 }
@@ -213,6 +215,7 @@ async function processCommentaryQueue(): Promise<void> {
 
       try {
         let commentary = "";
+        let commentarySource: "GEMINI" | "LOCAL" = "LOCAL";
 
         const commentaryContext = {
           innings: ball.innings,
@@ -255,6 +258,8 @@ Return only the commentary sentence.
             if (!commentary) {
               throw new Error("Gemini returned empty ball commentary.");
             }
+
+            commentarySource = "GEMINI";
           } catch (error) {
             const errorMessage =
               error instanceof Error
@@ -282,7 +287,7 @@ Return only the commentary sentence.
         }
 
         try {
-          await saveBallCommentary(ball, commentary);
+          await saveBallCommentary(ball, commentary, commentarySource);
           console.log(`Commentary saved for ball #${ball.seq}`);
         } catch (error) {
           console.error(

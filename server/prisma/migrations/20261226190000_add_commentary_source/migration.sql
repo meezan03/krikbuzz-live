@@ -1,0 +1,2 @@
+ALTER TABLE "Commentary"
+ADD COLUMN "source" TEXT NOT NULL DEFAULT 'LOCAL';
