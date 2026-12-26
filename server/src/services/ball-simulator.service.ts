@@ -56,6 +56,51 @@ export async function simulateNextBall(): Promise<SimulationResult | null> {
       return null;
     }
 
+    // Reconstruct the active batters from this innings' previous deliveries.
+    const previousBalls = await tx.ball.findMany({
+      where: { matchId: match.id, innings },
+      orderBy: { seq: "asc" },
+      select: {
+        batRuns: true,
+        extraType: true,
+        isLegal: true,
+        isWicket: true,
+      },
+    });
+
+    let strikerNumber = 1;
+    let nonStrikerNumber = 2;
+    let nextBatterNumber = 3;
+    let legalBallsInOver = 0;
+
+    const swapStrike = () => {
+      const previousStriker = strikerNumber;
+      strikerNumber = nonStrikerNumber;
+      nonStrikerNumber = previousStriker;
+    };
+
+    for (const previousBall of previousBalls) {
+      if (previousBall.isWicket) {
+        strikerNumber = nextBatterNumber;
+        nextBatterNumber += 1;
+      } else {
+        const completedRuns =
+          previousBall.extraType === "WIDE" ? 0 : previousBall.batRuns;
+
+        if (completedRuns % 2 === 1) {
+          swapStrike();
+        }
+      }
+
+      if (previousBall.isLegal) {
+        legalBallsInOver += 1;
+
+        if (legalBallsInOver === 6) {
+          swapStrike();
+          legalBallsInOver = 0;
+        }
+      }
+    }
     const extraRandom = Math.random();
 
     let extraType: string | null = null;
@@ -81,11 +126,8 @@ export async function simulateNextBall(): Promise<SimulationResult | null> {
     const ballInOver = match.currentBallInOver + 1;
 
     const bowlersPerInnings = match.format === "ODI" ? 10 : 5;
-    const oversPerBowler = maxOvers / bowlersPerInnings;
-    const bowlerNumber = Math.min(
-      bowlersPerInnings,
-      Math.floor((match.currentOverNumber - 1) / oversPerBowler) + 1,
-    );
+    const bowlerNumber =
+      ((match.currentOverNumber - 1) % bowlersPerInnings) + 1;
     const ball = await tx.ball.create({
       data: {
         matchId: match.id,
@@ -93,7 +135,7 @@ export async function simulateNextBall(): Promise<SimulationResult | null> {
         innings,
         overNumber: match.currentOverNumber,
         ballInOver,
-        batter: `Demo Batter ${wicketsBefore + 1}`,
+        batter: `Demo Batter ${strikerNumber}`,
         bowler: `Demo Bowler ${bowlerNumber}`,
         batRuns,
         extraRuns,

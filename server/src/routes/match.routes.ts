@@ -39,8 +39,52 @@ router.get("/", async (_req, res) => {
         const wickets = balls.filter((ball) => ball.isWicket).length;
         const legalBalls = balls.filter((ball) => ball.isLegal).length;
 
-        return {
+        let result: {
+  winner: string | null;
+  margin: number;
+  type: "RUNS" | "WICKETS" | "TIE";
+  text: string;
+} | null = null;
+
+if (match.status === "COMPLETED") {
+  const [firstInnings, secondInnings] = await Promise.all([
+    prisma.ball.findMany({
+      where: { matchId: match.id, innings: 1 },
+      select: { totalRuns: true, isWicket: true },
+    }),
+    prisma.ball.findMany({
+      where: { matchId: match.id, innings: 2 },
+      select: { totalRuns: true, isWicket: true },
+    }),
+  ]);
+
+  const firstRuns = firstInnings.reduce((sum, ball) => sum + ball.totalRuns, 0);
+  const secondRuns = secondInnings.reduce((sum, ball) => sum + ball.totalRuns, 0);
+  const secondWickets = secondInnings.filter((ball) => ball.isWicket).length;
+
+  if (firstRuns === secondRuns) {
+    result = { winner: null, margin: 0, type: "TIE", text: "Match tied" };
+  } else if (secondRuns > firstRuns) {
+    const remaining = 10 - secondWickets;
+    result = {
+      winner: match.awayTeam,
+      margin: remaining,
+      type: "WICKETS",
+      text: `${match.awayTeam} won by ${remaining} wickets`,
+    };
+  } else {
+    const margin = firstRuns - secondRuns;
+    result = {
+      winner: match.homeTeam,
+      margin,
+      type: "RUNS",
+      text: `${match.homeTeam} won by ${margin} runs`,
+    };
+  }
+}
+return {
           ...match,
+          result,
           score: {
             runs,
             wickets,

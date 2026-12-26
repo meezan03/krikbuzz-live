@@ -19,6 +19,12 @@ type Match = {
   currentOverNumber?: number;
   currentBallInOver?: number;
   lastSeq: number;
+  result?: {
+    winner: string | null;
+    margin: number;
+    type: "RUNS" | "WICKETS" | "TIE";
+    text: string;
+  } | null;
   score: {
     runs: number;
     wickets: number;
@@ -929,8 +935,8 @@ function App() {
         <section id="matches-section" className="match-card">
           <div className="match-card-top">
             <span>INTERNATIONAL FRIENDLY SERIES</span>
-            <span className="live-pill">
-              <i /> LIVE
+            <span className={match?.status === "COMPLETED" ? "live-pill completed" : "live-pill"}>
+              <i /> {match?.status === "COMPLETED" ? "COMPLETED" : "LIVE"}
             </span>
           </div>
 
@@ -976,10 +982,14 @@ function App() {
 
           <div className="match-summary">
             <span>
-              <strong>India</strong> won the toss and elected to bat
+              {match?.status === "COMPLETED"
+                ? match.result?.text || "Match completed"
+                : match
+                  ? `${match.currentInnings === 2 ? match.awayTeam : match.homeTeam} batting`
+                  : "Loading match..."}
             </span>
             <span className="summary-separator">•</span>
-            <span>Demo live match</span>
+            <span>{match?.status === "COMPLETED" ? "Full-time result" : "Live match updates"}</span>
           </div>
 
           <div className="match-stats">
@@ -1015,7 +1025,7 @@ function App() {
                   <h2>Match scorecard</h2>
                 </div>
                 <span className="live-text">
-                  <i /> LIVE
+                  <i /> {match?.status === "COMPLETED" ? "COMPLETED" : "LIVE"}
                 </span>
               </div>
 

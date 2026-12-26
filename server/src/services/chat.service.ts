@@ -1,14 +1,14 @@
 import { prisma } from "../config/prisma";
 const apiKey = process.env.GEMINI_API_KEY;
 
-if (!apiKey) {
-  throw new Error("GEMINI_API_KEY is not configured.");
-}
-
 // Load the Gemini SDK dynamically to support the CommonJS backend.
 async function createAIClient() {
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+
   const { GoogleGenAI } = await import("@google/genai");
-  return new GoogleGenAI({ apiKey: apiKey! });
+  return new GoogleGenAI({ apiKey });
 }
 
 let aiClient: Awaited<ReturnType<typeof createAIClient>> | null = null;
@@ -146,12 +146,59 @@ interface BallCommentaryInput {
   wicketType: string | null;
 }
 
-// Queue commentary requests to respect Gemini's free-tier rate limit.
+// Queue commentary requests without delaying live match updates.
 const commentaryQueue: BallCommentaryInput[] = [];
 let commentaryQueueRunning = false;
+let geminiCommentaryDisabled = !apiKey;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createFallbackCommentary(ball: BallCommentaryInput): string {
+  const batter = ball.batter || "The batter";
+  const bowler = ball.bowler || "The bowler";
+
+  if (ball.isWicket) {
+    return `WICKET! ${batter} is dismissed by ${bowler}. ${ball.totalRuns} run(s) from the delivery.`;
+  }
+
+  if (ball.extraType === "WIDE") {
+    return `${bowler} bowls a wide. ${ball.totalRuns} extra run(s) added to the total.`;
+  }
+
+  if (ball.extraType === "NO_BALL") {
+    return `${bowler} delivers a no-ball. ${ball.totalRuns} run(s) added to the total.`;
+  }
+
+  if (ball.batRuns === 6) {
+    return `SIX! ${batter} launches ${bowler}'s delivery over the boundary.`;
+  }
+
+  if (ball.batRuns === 4) {
+    return `FOUR! ${batter} finds the boundary against ${bowler}.`;
+  }
+
+  if (ball.totalRuns === 0) {
+    return `${bowler} keeps it tight. No runs from ${batter}'s delivery.`;
+  }
+
+  return `${batter} collects ${ball.totalRuns} run(s) off ${bowler}.`;
+}
+
+async function saveBallCommentary(
+  ball: BallCommentaryInput,
+  commentary: string,
+): Promise<void> {
+  await prisma.commentary.upsert({
+    where: { ballId: ball.id },
+    update: { text: commentary },
+    create: {
+      matchId: ball.matchId,
+      ballId: ball.id,
+      text: commentary,
+    },
+  });
 }
 
 async function processCommentaryQueue(): Promise<void> {
@@ -162,95 +209,109 @@ async function processCommentaryQueue(): Promise<void> {
   try {
     while (commentaryQueue.length > 0) {
       const ball = commentaryQueue.shift();
-
       if (!ball) continue;
 
-      let saved = false;
+      try {
+        let commentary = "";
 
-      // Retry temporary quota and availability errors.
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          if (!aiClient) {
-            aiClient = await createAIClient();
-          }
+        const commentaryContext = {
+          innings: ball.innings,
+          batter: ball.batter,
+          bowler: ball.bowler,
+          batRuns: ball.batRuns,
+          extraRuns: ball.extraRuns,
+          totalRuns: ball.totalRuns,
+          extraType: ball.extraType,
+          isLegal: ball.isLegal,
+          isWicket: ball.isWicket,
+          wicketType: ball.wicketType,
+        };
 
-          const response = await aiClient.models.generateContent({
-            model: "gemini-3.5-flash-lite",
-            contents: `
+        if (!geminiCommentaryDisabled) {
+          try {
+            if (!aiClient) {
+              aiClient = await createAIClient();
+            }
+
+            const response = await aiClient.models.generateContent({
+              model: "gemini-3.5-flash-lite",
+              contents: `
 You are a professional live cricket commentator for Krikbuzz Live.
+Write one short, natural commentary sentence for this delivery.
 
-Write one short, engaging commentary sentence for this delivery.
+Use ONLY these verified details:
+${JSON.stringify(commentaryContext)}
 
-Use ONLY these verified delivery details:
-${JSON.stringify(ball)}
-
-Rules:
-- Mention the runs scored accurately.
-- Mention a wicket only if isWicket is true.
-- Mention a wide or no-ball only when extraType confirms it.
-- Do not invent player names, match situations, or events.
-- Keep the commentary natural and concise.
-- Return only the commentary sentence.
+Do not mention over numbers, ball numbers, or delivery positions.
+The application displays the verified delivery position separately.
+Do not invent players, events, or match situations.
+Mention runs, wickets, wides, and no-balls accurately.
+Return only the commentary sentence.
 `,
-          });
+            });
 
-          const commentary = response.text?.trim();
+            commentary = response.text?.trim() || "";
 
-          if (!commentary) {
-            throw new Error("Gemini returned empty ball commentary.");
-          }
+            if (!commentary) {
+              throw new Error("Gemini returned empty ball commentary.");
+            }
+          } catch (error) {
+            const errorMessage =
+              error instanceof Error
+                ? `${error.name}: ${error.message}`
+                : String(error);
 
-          await prisma.commentary.upsert({
-            where: { ballId: ball.id },
-            update: { text: commentary },
-            create: {
-              matchId: ball.matchId,
-              ballId: ball.id,
-              text: commentary,
-            },
-          });
+            const isRateLimited =
+              /429|RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|rate.?limit|quota/i.test(
+                errorMessage,
+              );
 
-          console.log(`AI commentary saved for ball #${ball.seq}`);
-          saved = true;
-          break;
-        } catch (error) {
-          const errorMessage = String(error);
-          const isRateLimited =
-            errorMessage.includes("429") ||
-            errorMessage.includes("RESOURCE_EXHAUSTED");
+            geminiCommentaryDisabled = true;
 
-          console.error(
-            `AI commentary attempt ${attempt}/3 failed for ball #${ball.seq}:`,
-            errorMessage,
-          );
-
-          if (attempt < 3) {
-            await wait(isRateLimited ? 40000 : 10000);
+            console.warn(
+              isRateLimited
+                ? "Gemini commentary quota/rate limit reached. Switching to local commentary."
+                : "Gemini commentary unavailable. Switching to local commentary.",
+              errorMessage,
+            );
           }
         }
-      }
 
-      if (!saved) {
+        if (!commentary) {
+          commentary = createFallbackCommentary(ball);
+        }
+
+        try {
+          await saveBallCommentary(ball, commentary);
+          console.log(`Commentary saved for ball #${ball.seq}`);
+        } catch (error) {
+          console.error(
+            `Unable to save commentary for ball #${ball.seq}:`,
+            error,
+          );
+        }
+      } catch (error) {
+        // One malformed delivery or unexpected error must not kill the queue.
         console.error(
-          `AI commentary skipped after 3 attempts for ball #${ball.seq}`,
+          `Commentary processing failed for ball #${ball.seq}:`,
+          error,
         );
       }
 
-      // Keep requests at least 5 seconds apart.
       if (commentaryQueue.length > 0) {
-        await wait(5000);
+        await wait(1000);
       }
     }
   } finally {
     commentaryQueueRunning = false;
 
-    // Handle a delivery added as the queue was finishing.
     if (commentaryQueue.length > 0) {
-      void processCommentaryQueue();
+      void processCommentaryQueue().catch((error) => {
+        console.error("Commentary queue restart failed:", error);
+      });
     }
   }
 }
-
 // Enqueue commentary without delaying live match updates.
 export async function generateBallCommentary(
   ball: BallCommentaryInput,
