@@ -1,184 +1,222 @@
-\# Krikbuzz Live
+# Krikbuzz Live
 
+**A real-time cricket match centre built for AccioJob India AI Open Round 2.**
 
+Krikbuzz Live is a full-stack cricket application that brings live match updates, ball-by-ball commentary, detailed scorecards, fan predictions, leaderboards, live chat and AI-powered match assistance into one responsive platform.
 
-A real-time cricket match centre built for India AI Open Round 2.
+The application uses a persistent backend match simulator, WebSocket-based live updates and PostgreSQL storage to keep match information synchronized across connected clients.
 
+## Features
 
+### Live Match Centre
 
-Krikbuzz Live brings live ball-by-ball updates, match scorecards, fan predictions, live chat, AI commentary and match-related Q\&A into one mobile-first application.
+- Live cricket scores with runs, wickets, overs and run rate.
+- Ball-by-ball match updates.
+- Persistent match state across page refreshes and connected devices.
+- Separate first- and second-innings scorecards.
+- Batting and bowling statistics.
+- Match result with winning team and victory margin.
 
+### Real-Time Infrastructure
 
+- WebSocket-based live match updates.
+- Persistent ball sequence numbers.
+- Reconnection and missed-event replay.
+- Redis Pub/Sub for distributing events between backend instances.
 
-\## Tech Stack
+### AI Commentary and Match Assistance
 
+- Gemini-powered ball-by-ball commentary.
+- Local commentary fallback when Gemini is unavailable or reaches its API quota.
+- Commentary source identification:
+  - `GEMINI AI`
+  - `LOCAL COMMENTARY`
+- Ask Krikbuzz match-assistance interface.
 
+### Fan Engagement
 
-\- Frontend: React, Vite, TypeScript, Tailwind CSS
+- Fan and admin authentication.
+- Over-based run predictions.
+- Prediction restrictions for completed matches and duplicate predictions.
+- Leaderboard.
+- Match-based live chat.
 
-\- Backend: Node.js, Express, TypeScript
+### Notifications and Offline Support
 
-\- Database: PostgreSQL
+- Browser push notifications for wickets.
+- Progressive Web App support.
+- Offline scorecard caching.
+- Service worker and web app manifest.
 
-\- ORM: Prisma
+## Technology Stack
 
-\- Authentication: JWT and bcrypt
+| Layer              | Technologies                     |
+| ------------------ | -------------------------------- |
+| Frontend           | React, Vite, TypeScript          |
+| Styling            | CSS                              |
+| Backend            | Node.js, Express, TypeScript     |
+| Database           | PostgreSQL                       |
+| ORM                | Prisma                           |
+| Authentication     | JWT, bcrypt                      |
+| Real-time          | WebSocket (`ws`)                 |
+| Event distribution | Redis Pub/Sub (`ioredis`)        |
+| AI                 | Google Gemini API                |
+| Push notifications | Web Push, VAPID                  |
+| PWA                | Service Worker, Web App Manifest |
+| Deployment         | Vercel, Render                   |
+| Database hosting   | Neon PostgreSQL                  |
+| Redis hosting      | Upstash Redis                    |
 
-\- Real-time communication: WebSocket
+## Project Structure
 
-\- AI: Gemini API
+```text
+krikbuzz-live/
+├── client/
+│   ├── public/
+│   │   ├── manifest.json
+│   │   └── sw.js
+│   └── src/
+│       ├── App.tsx
+│       ├── App.css
+│       └── ...
+│
+├── server/
+│   ├── prisma/
+│   │   ├── migrations/
+│   │   └── schema.prisma
+│   └── src/
+│       ├── routes/
+│       ├── services/
+│       ├── middleware/
+│       └── index.ts
+│
+├── README.md
+└── ARCHITECTURE.md
+```
 
+## Local Development Setup
 
+### Prerequisites
 
-\## Project Setup
+- Node.js
+- npm
+- PostgreSQL
+- Redis for real-time multi-instance event distribution
+- Google Gemini API key for AI-generated commentary and assistance
 
-
-
-\### Prerequisites
-
-
-
-\- Node.js
-
-\- PostgreSQL
-
-\- npm
-
-
-
-\### Backend Setup
-
-
+### 1. Clone the repository
 
 ```bash
+git clone https://github.com/meezan03/krikbuzz-live.git
+cd krikbuzz-live
+```
 
+### 2. Configure the backend
+
+```bash
 cd server
-
 npm install
-
 ```
 
+Create a `.env` file using `.env.example` as a reference.
 
+Configure the required database connection, JWT secret and other service credentials.
 
-Create a `.env` file using `.env.example` as a reference. Configure your PostgreSQL connection and JWT secret.
+### 3. Configure the database
 
-
-
-Run the database migration:
-
-
+Apply the Prisma migrations:
 
 ```bash
-
 npx prisma migrate dev
-
 ```
 
-
-
-Start the backend:
-
-
+Generate the Prisma client if required:
 
 ```bash
-
-npm run dev
-
+npx prisma generate
 ```
 
+### 4. Start the backend
 
+```bash
+npm run dev
+```
 
-The API runs on port 5000 by default.
+The backend runs on port `5000` by default.
 
-
-
-\### Frontend Setup
-
-
+### 5. Start the frontend
 
 Open another terminal:
 
-
-
 ```bash
-
 cd client
-
 npm install
-
 npm run dev
-
 ```
 
+Use the local frontend URL displayed by Vite.
 
+## Production Deployment
 
-\## Implemented API Endpoints
+The project uses:
 
+- **Frontend:** Vercel
+- **Backend:** Render
+- **Database:** Neon PostgreSQL
+- **Redis:** Upstash
 
+Configure the production environment variables in the respective hosting dashboards. Use the backend `.env.example` as the reference for required configuration.
 
-| Method | Endpoint | Status |
+The frontend must point to the deployed backend API through `VITE_API_URL`.
 
-|---|---|---|
+The backend deployment applies Prisma migrations before starting the application.
 
-| GET | /api/health | Implemented |
+## Security
 
-| POST | /api/auth/signup | Implemented |
+- Passwords are hashed using bcrypt.
+- JWT-based authentication.
+- FAN and ADMIN role-based authorization.
+- Protected administrative endpoints.
+- Server-side authorization checks.
+- Environment secrets are not committed to version control.
+- Push notification subscriptions are stored in the database.
 
-| POST | /api/auth/login | Implemented |
+## API
 
-| GET | /api/auth/me | Implemented |
+The backend exposes REST APIs for:
 
-| GET | /api/admin/test | Implemented |
+- Health checks.
+- User registration and login.
+- Current-user authentication.
+- Match information and scorecards.
+- Ball-by-ball data and commentary.
+- Predictions and leaderboard.
+- Match chat.
+- Push notification subscriptions.
+- Administrative operations.
 
+The live match feed is available through the WebSocket endpoint:
 
+```text
+/ws?matchId=demo&since=0
+```
 
-\## Planned Features
+The REST API is served under `/api`.
 
+## Documentation
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for:
 
-\- Persistent live cricket match simulator
+- System architecture.
+- Database models.
+- Real-time event flow.
+- WebSocket reconnection and replay.
+- Redis Pub/Sub.
+- AI commentary and fallback design.
+- Security and deployment decisions.
 
-\- Ball-by-ball WebSocket updates and replay
+## Project Status
 
-\- Accurate live scorecard
+Krikbuzz Live includes a working full-stack application with live match simulation, persistent scorecards, real-time updates, fan engagement features, AI commentary, wicket notifications and offline PWA support.
 
-\- Fan over-run predictions and leaderboard
-
-\- Real-time moderated chat
-
-\- AI-generated ball commentary
-
-\- Grounded match Q\&A
-
-\- Mobile-first responsive interface
-
-
-
-\## Security
-
-
-
-\- Passwords are hashed using bcrypt.
-
-\- Authentication uses JWT.
-
-\- User roles are verified server-side against PostgreSQL.
-
-\- Environment secrets are excluded from version control.
-
-
-
-\## Project Documentation
-
-
-
-See \[ARCHITECTURE.md](ARCHITECTURE.md) for system architecture, data model and design decisions.
-
-
-
-\## Development Status
-
-
-
-This project is under active development for India AI Open Round 2.
-
+The project is developed as a demonstration cricket platform and uses its own match simulator rather than a live international cricket data provider.

@@ -1,232 +1,373 @@
-\# Krikbuzz Live — Architecture
+# Krikbuzz Live — System Architecture
 
+## 1. System Overview
 
+Krikbuzz Live is a full-stack, real-time cricket match centre built using a client-server architecture.
 
-\## 1. System Overview
+The React frontend communicates with a Node.js and Express backend through REST APIs and WebSocket connections.
 
+PostgreSQL provides persistent storage for users, matches, ball events, predictions, chat messages, commentary and push notification subscriptions.
 
+The backend runs a match simulator that generates ball events, updates match state and broadcasts live updates to connected clients.
 
-Krikbuzz Live is a real-time cricket match centre built with a client-server architecture.
+Redis Pub/Sub supports event distribution between backend instances.
 
-
-
-The React frontend communicates with the Express backend using REST APIs and WebSocket connections.
-
-
-
-PostgreSQL stores users, matches, ball events, predictions, chat messages and AI commentary.
-
-
-
-\## 2. Architecture Diagram
-
-
+## 2. High-Level Architecture
 
 ```text
+                    Fans / Admin
+                         |
+                         v
+              React + TypeScript Frontend
+                         |
+                 REST API + WebSocket
+                         |
+                         v
+                  Express Backend
+                         |
+          +--------------+---------------+
+          |              |               |
+          v              v               v
+       Auth API       Match API      WebSocket Hub
+          |              |               |
+          |              v               |
+          |        Ball Simulator        |
+          |              |               |
+          +--------------+---------------+
+                         |
+                         v
+                  PostgreSQL
+                         |
+              +----------+----------+
+              |                     |
+              v                     v
+         Match Data             User Data
+              |
+              v
+        Redis Pub/Sub
+              |
+              v
+      Connected Backend Instances
 
-&#x20;                 Fans / Admin
-
-&#x20;                      |
-
-&#x20;                      v
-
-&#x20;            React + TypeScript UI
-
-&#x20;                      |
-
-&#x20;            HTTP API + WebSocket
-
-&#x20;                      |
-
-&#x20;                      v
-
-&#x20;             Express API Server
-
-&#x20;               /      |       \\
-
-&#x20;              /       |        \\
-
-&#x20;         Auth API  Match API  WebSocket Hub
-
-&#x20;              \\       |        /
-
-&#x20;               \\      |       /
-
-&#x20;                PostgreSQL
-
-&#x20;                      ^
-
-&#x20;                      |
-
-&#x20;               Ball Simulator
-
-&#x20;                      |
-
-&#x20;                 AI Services
-
-&#x20;         Commentary / Ask / Moderation
-
+       AI Services             Push Services
+           |                       |
+           v                       v
+       Gemini API              Web Push
+           |
+           v
+    Local Commentary Fallback
 ```
 
+## 3. Technology Stack
 
+### Frontend
 
-\## 3. Technology Stack
+- React
+- Vite
+- TypeScript
+- CSS
+- Progressive Web App support
 
+### Backend
 
+- Node.js
+- Express
+- TypeScript
+- Native WebSocket using `ws`
 
-\- Frontend: React, Vite, TypeScript and Tailwind CSS.
+### Data and Infrastructure
 
-\- Backend: Node.js, Express and TypeScript.
+- PostgreSQL
+- Prisma ORM
+- Redis Pub/Sub using `ioredis`
 
-\- Database: PostgreSQL.
+### AI and Notifications
 
-\- ORM: Prisma.
+- Google Gemini API
+- Local commentary fallback
+- Web Push
+- VAPID authentication
 
-\- Authentication: JWT and bcrypt.
+## 4. Main Application Components
 
-\- Real-time communication: Native WebSocket using `ws`.
+### 4.1 Frontend
 
-\- AI: Gemini API.
+The frontend provides:
 
+- Live match centre.
+- Live score and match status.
+- First- and second-innings scorecards.
+- Batting and bowling statistics.
+- Ball-by-ball commentary.
+- Fan predictions and leaderboard.
+- User authentication.
+- Match chat.
+- Ask Krikbuzz interface.
+- Wicket notification controls.
+- Offline scorecard support.
 
+The frontend retrieves initial match data through REST APIs and receives subsequent match events through WebSocket connections.
 
-\## 4. Database Models
+### 4.2 Backend API
 
+The Express backend handles:
 
+- Authentication and authorization.
+- Match information.
+- Ball and scorecard retrieval.
+- Prediction submission.
+- Leaderboard data.
+- Chat messages.
+- Commentary retrieval.
+- Push notification subscriptions.
+- Administrative operations.
 
-\### User
+### 4.3 Ball Simulator
 
-Stores user name, unique email, password hash and role.
+The match simulator generates cricket delivery events.
 
+Each delivery contains information such as:
 
+- Match ID.
+- Sequence number.
+- Innings.
+- Over number.
+- Ball position.
+- Batter and bowler.
+- Batting runs.
+- Extra runs.
+- Total runs.
+- Extra type.
+- Legal delivery status.
+- Wicket status.
 
-\### Match
+The simulator updates the match state and stores ball events in PostgreSQL.
 
-Stores teams, match status, current innings, current over, current ball and last sequence number.
+Legal deliveries determine the over progression. Wides and no-balls are recorded as extra deliveries and do not count towards the legal-ball total.
 
+The simulator supports innings transitions and match completion.
 
+### 4.4 WebSocket and Live Updates
 
-\### Ball
+The application uses WebSocket connections for live match updates.
 
-Stores each delivery, sequence number, innings, over, runs, extras, legality and wicket information.
+Clients connect using:
 
+```text
+/ws?matchId=demo&since=0
+```
 
+Each match maintains an increasing sequence number.
 
-\### Prediction
+When a client reconnects, it can provide its last received sequence number. The backend uses this information to replay missed ball events before continuing with live updates.
 
-Stores a user's predicted run bucket for a particular innings and over.
+This helps clients recover from temporary network interruptions without relying entirely on a page refresh.
 
+### 4.5 Redis Pub/Sub
 
+Redis Pub/Sub distributes match events between backend instances.
 
-\### ChatMessage
+The simulator publishes events, and connected WebSocket servers subscribe to the relevant event channel.
 
-Stores messages sent by fans in a match.
+This separates event generation from event delivery and supports multi-instance deployment.
 
+### 4.6 AI Commentary
 
+The commentary service processes ball events asynchronously so that AI generation does not block live score updates.
 
-\### Commentary
+The commentary generation flow is:
 
-Stores AI commentary associated with a particular ball.
+1. A ball event is generated and saved.
+2. The event is queued for commentary generation.
+3. The service attempts to generate commentary using Gemini.
+4. Successful Gemini responses are stored with the `GEMINI` source.
+5. If Gemini is unavailable or its quota is exhausted, local fallback commentary is generated and stored with the `LOCAL` source.
+6. Commentary is retrieved through the match API and displayed alongside its associated delivery.
 
+The fallback ensures that commentary can continue even when the external AI service is unavailable.
 
+### 4.7 Fan Predictions and Leaderboard
 
-\## 5. Important Design Decisions
+Fans can submit run-bucket predictions for eligible live overs.
 
+The backend validates submissions, including:
 
+- User authentication.
+- Match status.
+- Prediction eligibility.
+- Duplicate submissions for the same over.
 
-\### Persistent Ball Sequence
+Prediction records are stored in PostgreSQL and used by the leaderboard functionality.
 
+### 4.8 Live Chat
 
+The match chat feature allows authenticated users to exchange match-related messages.
 
-Each match maintains an increasing ball sequence number. Every ball is saved in PostgreSQL before being broadcast to connected users.
+Messages are stored in PostgreSQL and handled through backend API routes.
 
+### 4.9 Push Notifications
 
+The application uses Web Push with VAPID credentials.
 
-\### WebSocket Reconnection
+Users can enable browser notifications, and their push subscriptions are stored in PostgreSQL.
 
+Wicket events trigger notification delivery to subscribed clients.
 
+### 4.10 Progressive Web App and Offline Scorecards
 
-Clients reconnect using their last received sequence number. The backend replays missed balls in sequence order before delivering new live events.
+The frontend includes:
 
+- Web app manifest.
+- Service worker.
+- Offline scorecard caching.
+- Cached scorecard access when network connectivity is unavailable.
 
+The offline functionality is designed to make previously cached scorecard information accessible without an active connection.
 
-\### Score Calculation
+## 5. Database Design
 
+The application uses PostgreSQL with Prisma ORM.
 
+### User
 
-Only legal deliveries count towards the legal-ball total used to calculate overs. Extra deliveries such as wides and no-balls do not increase the legal-ball count.
+Stores:
 
+- User name.
+- Unique email.
+- Password hash.
+- Role (`FAN` or `ADMIN`).
 
+### Match
 
-\### Authentication and Authorization
+Stores:
 
+- Teams.
+- Match format.
+- Match status.
+- Current innings.
+- Current over and ball position.
+- Last ball sequence.
+- Match result information.
 
+### Ball
 
-Passwords are hashed using bcrypt. JWT is used for authentication. The backend checks the user's current role in PostgreSQL before allowing access to protected endpoints.
+Stores:
 
+- Match relationship.
+- Unique event sequence within the match.
+- Innings.
+- Over and ball position.
+- Batter and bowler.
+- Batting runs.
+- Extra runs.
+- Total runs.
+- Extra type.
+- Legal delivery status.
+- Wicket status and type.
 
+### Prediction
 
-\### AI Processing
+Stores:
 
+- User relationship.
+- Match relationship.
+- Innings and over.
+- Predicted run bucket.
+- Prediction information used by leaderboard functionality.
 
+### ChatMessage
 
-AI commentary must not block the live ball feed. Match Q\&A must be grounded in stored match data and must refuse unsupported statistics.
+Stores:
 
+- Match relationship.
+- User relationship.
+- Message content.
+- Creation timestamp.
 
+### Commentary
 
-\## 6. Scalability and Trade-offs
+Stores:
 
+- Match relationship.
+- Associated ball.
+- Commentary text.
+- Commentary source (`GEMINI` or `LOCAL`).
+- Creation timestamp.
 
+### PushSubscription
 
-\- Native WebSocket is selected to match the required `/ws` endpoint contract.
+Stores browser push subscription information associated with users.
 
-\- PostgreSQL provides persistent storage and ball replay.
+## 6. Important Design Decisions
 
-\- Initial implementation targets a single backend instance.
+### Persistent Match State
 
-\- Redis pub/sub is a planned enhancement for multi-instance event distribution.
+Match state and ball events are stored in PostgreSQL rather than relying on browser memory.
 
+This allows connected clients to retrieve the same match state.
 
+### Sequence-Based Event Replay
 
-\## 7. Current Implementation Status
+Every generated ball receives an increasing sequence number.
 
+Clients can reconnect using their last received sequence and request missed events.
 
+### Legal-Ball Calculation
 
-\### Completed
+Only legal deliveries contribute to the legal-ball count used to calculate overs.
 
+Wides and no-balls are stored as deliveries but do not advance the legal-ball count.
 
+### Asynchronous AI Commentary
 
-\- PostgreSQL database setup.
+Gemini requests run independently of the main live scoring flow.
 
-\- Prisma schema and initial migration.
+Local fallback commentary provides continuity when the external AI service is unavailable.
 
-\- Express backend and health endpoint.
+### Authentication and Authorization
 
-\- User signup and login.
+Passwords are hashed with bcrypt.
 
-\- Password hashing with bcrypt.
+JWT authentication is used for protected requests. User roles are checked on the backend before allowing administrative operations.
 
-\- JWT authentication middleware.
+### Offline Availability
 
-\- Server-side role authorization.
+The service worker caches scorecard information so previously available scorecards can be accessed offline.
 
+## 7. Deployment Architecture
 
+| Component     | Hosting           |
+| ------------- | ----------------- |
+| Frontend      | Vercel            |
+| Backend       | Render            |
+| PostgreSQL    | Neon              |
+| Redis         | Upstash           |
+| AI commentary | Google Gemini API |
 
-\### Pending
+The frontend communicates with the deployed backend using the configured API URL.
 
+The backend uses environment-based configuration for database connections, authentication, Redis, AI services and push notifications.
 
+Prisma migrations are applied during backend deployment.
 
-\- Live match simulator.
+## 8. Reliability and Scalability
 
-\- Ball-by-ball REST API.
+The application includes several reliability mechanisms:
 
-\- WebSocket delivery and replay.
+- Persistent match and ball storage.
+- Sequence-based event replay.
+- Redis Pub/Sub for event distribution.
+- Asynchronous commentary generation.
+- Local commentary fallback.
+- Offline scorecard caching.
+- Server-side authentication and authorization.
 
-\- Predictions and leaderboard.
+These design choices help separate live scoring, event distribution, AI processing and frontend presentation.
 
-\- Live chat and AI moderation.
+## 9. Implementation Scope
 
-\- AI commentary and match Q\&A.
+Krikbuzz Live is a demonstration cricket platform with an internally generated match simulation.
 
-\- Deployment and production testing.
+It does not depend on a real international cricket API for its demo match data.
 
+The application focuses on demonstrating full-stack development, real-time communication, persistent data management, AI integration, user engagement and deployment.
