@@ -57,7 +57,7 @@ const PORT = Number(process.env.PORT) || 5000;
 
 async function startServer() {
   try {
-    await ensureDemoMatch();
+    const demoMatch = await ensureDemoMatch();
 
     const server = app.listen(PORT, "0.0.0.0", () => {
       console.log(`Krikbuzz Live API running on port ${PORT}`);
@@ -65,10 +65,14 @@ async function startServer() {
 
     // Connect Redis and initialize WebSocket before starting simulation.
     await initializeWebSocket(server);
-    if (process.env.RUN_SIMULATOR !== "false") {
+    if (process.env.RUN_SIMULATOR === "false") {
+      console.log("Ball simulator disabled on this backend instance.");
+    } else if (demoMatch.status === "LIVE") {
       startBallSimulator();
     } else {
-      console.log("Ball simulator disabled on this backend instance.");
+      console.log(
+        "Demo match is completed. Waiting for an eligible visitor to start the next match.",
+      );
     }
 
     const shutdown = async () => {

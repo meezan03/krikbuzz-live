@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../config/prisma";
 import { generateInningsSummary } from "../services/chat.service";
+import { restartCompletedDemoMatchIfEligible } from "../services/match.service";
 import { authenticate, requireRole } from "../middleware/auth.middleware";
 import {
   pauseBallSimulator,
@@ -17,6 +18,15 @@ const formatSchema = z.object({
 // GET /api/matches
 router.get("/", async (_req, res) => {
   try {
+    // Only the simulator-enabled backend may trigger a new match.
+    if (process.env.RUN_SIMULATOR !== "false") {
+      const restartedMatch = await restartCompletedDemoMatchIfEligible();
+
+      if (restartedMatch) {
+        startBallSimulator();
+      }
+    }
+
     const matches = await prisma.match.findMany({
       orderBy: { createdAt: "desc" },
     });

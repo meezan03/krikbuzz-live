@@ -194,6 +194,7 @@ function App() {
   // AI commentary state
   const [commentaries, setCommentaries] = useState<CommentaryItem[]>([]);
   const lastCommentarySeqRef = useRef(0);
+  const previousMatchStatusRef = useRef<string | null>(null);
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardPlayer[]>([]);
   const [leaderboardError, setLeaderboardError] = useState("");
@@ -262,6 +263,32 @@ function App() {
         throw new Error("Demo match was not found.");
       }
 
+      const previousStatus = previousMatchStatusRef.current;
+
+      if (
+        previousStatus === "COMPLETED" &&
+        demoMatch.status === "LIVE"
+      ) {
+        console.log("Next demo match detected. Clearing previous match data.");
+
+        lastSeqRef.current = 0;
+        lastCommentarySeqRef.current = 0;
+
+        setDeliveries([]);
+        setCommentaries([]);
+        setScorecards([]);
+        setLeaderboard([]);
+        setLeaderboardError("");
+
+        try {
+          localStorage.removeItem("krikbuzz_offline_scorecards");
+          localStorage.removeItem("krikbuzz_offline_scorecard");
+        } catch (storageError) {
+          console.warn("Unable to clear previous offline scorecards:", storageError);
+        }
+      }
+
+      previousMatchStatusRef.current = demoMatch.status;
       setMatch(demoMatch);
       setApiError("");
     } catch (error) {
